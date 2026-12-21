@@ -33,8 +33,8 @@ const TOOLS = [
       type: "object",
       properties: {
         ...pair,
-        from: { type: "string", format: "date", description: "Start date, YYYY-MM-DD" },
-        to: { type: "string", format: "date", description: "End date, YYYY-MM-DD" },
+        from: { type: "string", format: "date", description: "First Tehran day to include, YYYY-MM-DD" },
+        to: { type: "string", format: "date", description: "Last Tehran day to include, YYYY-MM-DD" },
       },
       required: ["symbol"],
     },

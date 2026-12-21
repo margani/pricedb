@@ -31,7 +31,7 @@ const formatDuration = (ms) => {
 
 // Decides what to send for an alert given its stored state. Returns the
 // message (or null) and the state to store.
-export function nextAlertState(state, failing, message, now) {
+export function nextAlertState(state, failing, message, now, remindAfterMs = REMIND_AFTER_MS) {
   const nowIso = now.toISOString();
   if (failing) {
     if (!state?.active) {
@@ -41,7 +41,7 @@ export function nextAlertState(state, failing, message, now) {
       };
     }
 
-    if (now - new Date(state.last_notified_at) >= REMIND_AFTER_MS) {
+    if (now - new Date(state.last_notified_at) >= remindAfterMs) {
       const duration = formatDuration(now - new Date(state.since));
       return {
         notify: `🔴 pricedb: still failing for ${duration}: ${message}`,
@@ -63,21 +63,26 @@ export function nextAlertState(state, failing, message, now) {
   return { notify: null, state: null };
 }
 
-export async function updateAlert(db, env, name, failing, message, now = new Date()) {
+export async function updateAlert(db, env, name, failing, message, now = new Date(), remindAfterMs) {
   const state = await db.prepare("SELECT * FROM alerts WHERE name = ?1").bind(name).first();
-  const next = nextAlertState(state, failing, message, now);
+  const next = nextAlertState(state, failing, message, now, remindAfterMs);
+  // Only the run that still sees the state it read may notify: the two crons at
+  // 17:30 would otherwise both send it (#264)
+  let claimed = true;
   if (next.state) {
-    await db
+    claimed = await db
       .prepare(
         `INSERT INTO alerts (name, active, since, last_notified_at, message) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (name) DO UPDATE SET active = excluded.active, since = excluded.since,
-           last_notified_at = excluded.last_notified_at, message = excluded.message`
+           last_notified_at = excluded.last_notified_at, message = excluded.message
+         WHERE alerts.last_notified_at IS ?6
+         RETURNING name`
       )
-      .bind(name, next.state.active, next.state.since, next.state.last_notified_at, next.state.message)
-      .run();
+      .bind(name, next.state.active, next.state.since, next.state.last_notified_at, next.state.message, state?.last_notified_at ?? null)
+      .first();
   }
 
-  if (next.notify) {
+  if (next.notify && claimed) {
     await sendTelegram(env, next.notify);
   }
 }

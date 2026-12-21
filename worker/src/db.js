@@ -16,7 +16,8 @@ export function saveRows(db, rows, granularity, fetchedAt) {
   const insertHistory = db.prepare(
     `INSERT OR IGNORE INTO prices (symbol, granularity, ts, price, high, low, raw)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-     WHERE NOT (?3 LIKE '%T20:30:00.000Z' AND EXISTS (SELECT 1 FROM latest WHERE symbol = ?1 AND ts > ?3))`
+     WHERE NOT (?3 LIKE '%T20:30:00.000Z' AND EXISTS (SELECT 1 FROM prices WHERE symbol = ?1 AND granularity = ?2
+       AND ts > ?3 AND ts < strftime('%Y-%m-%dT%H:%M:%fZ', ?3, '+1 day')))`
   );
 
   return db.batch(

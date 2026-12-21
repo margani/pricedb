@@ -17,6 +17,9 @@ export function toTehranDay(date) {
 const TEHRAN_OFFSET_MS = 3.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Longer than any market holiday: a price this old is no longer being updated
+export const STALE_SYMBOL_MS = 7 * DAY_MS;
+
 // The last instant of the Tehran day that lies `days` before the day of `date`
 export function endOfTehranDay(date, days = 0) {
   return new Date(toTehranDay(date).getTime() - (days - 1) * DAY_MS - TEHRAN_OFFSET_MS - 1);
