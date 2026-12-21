@@ -14,9 +14,6 @@
   "dependencies": {
     "@resvg/resvg-wasm": "^2.6.2"
   },
-  "overrides": {
-    "undici": "7.30.1"
-  },
   "engines": {
     "node": ">=24"
   }
