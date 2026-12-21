@@ -4,7 +4,7 @@ import { telegramApi } from "./alerts";
 import { renderLineChart } from "./chart";
 import { getDailyPricesAt, getHistory, getLatest } from "./db";
 import { TGJU_KEYS } from "./symbols";
-import { daysAgo, toTehranDay } from "./time";
+import { daysAgo, endOfTehranDay, toTehranDay } from "./time";
 
 const REPORT_SYMBOLS = [
   ["usd", "دلار"],
@@ -71,7 +71,7 @@ export async function buildReport(db, now = new Date()) {
       continue;
     }
 
-    const instants = PERIODS.map(([, days]) => daysAgo(days, now).toISOString());
+    const instants = PERIODS.map(([, days]) => endOfTehranDay(new Date(row.ts), days).toISOString());
     const references = await getDailyPricesAt(db, TGJU_KEYS[symbol], instants);
     const refs = Object.fromEntries(
       PERIODS.map(([label, , maxDays], i) => {

@@ -1,3 +1,9 @@
+// tgju re-sends a day's close stamped 00:00 Tehran of that same day (#263).
+// Stored copies are kept but ignored whenever the day has a real record.
+export const notRestamped = (alias) => `NOT (${alias}.ts LIKE '%T20:30:00.000Z' AND EXISTS (
+  SELECT 1 FROM prices other WHERE other.symbol = ${alias}.symbol AND other.granularity = ${alias}.granularity
+  AND other.ts > ${alias}.ts AND other.ts < strftime('%Y-%m-%dT%H:%M:%fZ', ${alias}.ts, '+1 day')))`;
+
 export function saveRows(db, rows, granularity, fetchedAt) {
   const upsertLatest = db.prepare(
     `INSERT INTO latest (symbol, ts, price, high, low, raw, fetched_at)
@@ -9,7 +15,8 @@ export function saveRows(db, rows, granularity, fetchedAt) {
   );
   const insertHistory = db.prepare(
     `INSERT OR IGNORE INTO prices (symbol, granularity, ts, price, high, low, raw)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+     WHERE NOT (?3 LIKE '%T20:30:00.000Z' AND EXISTS (SELECT 1 FROM latest WHERE symbol = ?1 AND ts > ?3))`
   );
 
   return db.batch(
@@ -54,8 +61,8 @@ export async function getLatest(db, symbols) {
 export async function getHistory(db, symbol, granularity, from, to) {
   const { results } = await db
     .prepare(
-      `SELECT ts, price, high, low, raw FROM prices
-       WHERE symbol = ?1 AND granularity = ?2 AND ts >= ?3 AND ts <= ?4
+      `SELECT ts, price, high, low, raw FROM prices AS p
+       WHERE symbol = ?1 AND granularity = ?2 AND ts >= ?3 AND ts <= ?4 AND ${notRestamped("p")}
        ORDER BY ts`
     )
     .bind(symbol, granularity, from, to)
@@ -78,8 +85,8 @@ export async function getHealth(db) {
 // The last daily price at or before each of the given instants
 export async function getDailyPricesAt(db, symbol, instants) {
   const statement = db.prepare(
-    `SELECT ts, price FROM prices
-     WHERE symbol = ?1 AND granularity = 'daily' AND ts <= ?2
+    `SELECT ts, price FROM prices AS p
+     WHERE symbol = ?1 AND granularity = 'daily' AND ts <= ?2 AND ${notRestamped("p")}
      ORDER BY ts DESC LIMIT 1`
   );
   const results = await db.batch(instants.map((instant) => statement.bind(symbol, instant)));
@@ -90,8 +97,8 @@ export async function getDailyRows(db, symbols, from, to) {
   const placeholders = symbols.map((_, i) => `?${i + 3}`).join(", ");
   const { results } = await db
     .prepare(
-      `SELECT symbol, ts, price FROM prices
-       WHERE granularity = 'daily' AND ts >= ?1 AND ts <= ?2 AND symbol IN (${placeholders})
+      `SELECT symbol, ts, price FROM prices AS p
+       WHERE granularity = 'daily' AND ts >= ?1 AND ts <= ?2 AND symbol IN (${placeholders}) AND ${notRestamped("p")}
        ORDER BY ts`
     )
     .bind(from, to, ...symbols)

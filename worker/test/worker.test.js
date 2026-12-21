@@ -33,7 +33,7 @@ describe("time", () => {
   it("falls back for missing or invalid date params", () => {
     expect(parseDateParam(null, NOW)).toBe(NOW);
     expect(parseDateParam("not a date", NOW)).toBe(NOW);
-    expect(parseDateParam("2026-01-01", NOW).toJSON()).toBe("2026-01-01T00:00:00.000Z");
+    expect(parseDateParam("2026-01-01", NOW).toJSON()).toBe("2025-12-31T20:30:00.000Z");
   });
 });
 

@@ -1,3 +1,4 @@
+import { notRestamped } from "./db";
 // Technical indicators over daily closes, for the bot's indicator alerts
 
 export const MA_PERIODS = [50, 200];
@@ -21,7 +22,7 @@ export function sma(values, period) {
 // The last `period` daily closes of a tgju key, oldest first
 export async function dailyCloses(db, key, period) {
   const { results } = await db
-    .prepare("SELECT price FROM prices WHERE symbol = ?1 AND granularity = 'daily' ORDER BY ts DESC LIMIT ?2")
+    .prepare(`SELECT price FROM prices AS p WHERE symbol = ?1 AND granularity = 'daily' AND ${notRestamped("p")} ORDER BY ts DESC LIMIT ?2`)
     .bind(key, period)
     .all();
   return results.map((row) => row.price).reverse();
