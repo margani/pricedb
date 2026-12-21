@@ -2,7 +2,7 @@ import { updateAlert } from "./alerts";
 import { getHealth, getLatest, pruneRuns, recordRun, saveRows } from "./db";
 import { TRACKED_SYMBOLS, USD_KEY, USD_PRICED, rialKey } from "./symbols";
 import { fetchCurrentPrices, selectRows } from "./tgju";
-import { daysAgo } from "./time";
+import { STALE_SYMBOL_MS, daysAgo } from "./time";
 import { divergence, fetchSecondSourceUsd, secondSourceRow } from "./second-source";
 import { bonbastRow, fetchBonbastQuotes } from "./bonbast";
 
@@ -13,6 +13,18 @@ export const DAILY_CRON = "30 17 * * *";
 const FAILURES_BEFORE_ALERT = 2;
 // The source stops publishing on holidays, so only alert after a full day
 const STALE_DATA_MS = 24 * 60 * 60 * 1000;
+// One dead symbol may stay dead for weeks, so remind weekly (#267)
+const STALE_SYMBOL_REMIND_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Tracked symbols whose latest price is too old: stale-data only fires when all
+// of them stop, so TEDPIX stood still for five weeks unnoticed (#267)
+export async function staleSymbols(db, now) {
+  const latest = await getLatest(db, TRACKED_SYMBOLS);
+  return Object.values(latest)
+    .filter((row) => now - new Date(row.ts) > STALE_SYMBOL_MS)
+    .map((row) => `${row.symbol} (since ${row.ts.slice(0, 10)})`)
+    .sort();
+}
 // tgju's dollar and Bitpin's tether normally differ by about 1%
 const MAX_SOURCE_DIVERGENCE = 0.05;
 
@@ -99,6 +111,9 @@ async function checkAlerts(db, env, now, error) {
     const { latest_data_at: latestDataAt } = (await getHealth(db)) ?? {};
     const stale = !latestDataAt || now - new Date(latestDataAt) > STALE_DATA_MS;
     await updateAlert(db, env, "stale-data", stale, `no new prices from tgju since ${latestDataAt ?? "ever"}`, now);
+
+    const dead = await staleSymbols(db, now);
+    await updateAlert(db, env, "stale-symbols", dead.length > 0, `tgju stopped updating ${dead.join(", ")}`, now, STALE_SYMBOL_REMIND_MS);
   } catch (alertError) {
     console.error("Checking alerts failed", alertError);
   }
