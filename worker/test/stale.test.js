@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateAlert } from "../src/alerts";
 import { change } from "../src/api";
 import { saveRows } from "../src/db";
-import { staleSymbols } from "../src/update";
+import { checkStaleSymbols } from "../src/update";
 import { sqliteDb } from "./sqlite";
 
 const MIGRATIONS = ["0001_init.sql", "0002_alerts.sql", "0003_price_alerts.sql", "0004_usage.sql", "0005_rial_prices.sql", "0006_backfill_daily.sql", "0007_indicator_alerts.sql", "0008_backfill_tedpix.sql"];
@@ -19,10 +19,38 @@ function db() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a symbol that stopped updating", () => {
-  it("is named, unlike one that traded recently", async () => {
+  const env = { TELEGRAM_BOT_TOKEN: "test", TELEGRAM_CHAT_ID: "1" };
+  const fakeTelegram = () => {
+    const texts = [];
+    vi.stubGlobal("fetch", async (url, init) => (texts.push(JSON.parse(init.body).text), new Response("{}")));
+    return texts;
+  };
+  const save = (d, symbol, ts) => saveRows(d, [row(symbol, ts, 1)], "hourly", ts);
+  const later = (days) => new Date(NOW.getTime() + days * 86400000);
+
+  it("is reported on its own, also while another is already dead", async () => {
+    const texts = fakeTelegram();
     const d = db();
-    await saveRows(d, [row("bourse", "2026-11-14T11:03:00.000Z", 1), row("price_dollar_rl", "2026-12-18T16:00:00.000Z", 1)], "hourly", NOW.toISOString());
-    expect(await staleSymbols(d, NOW)).toEqual(["bourse (since 2026-11-14)"]);
+    await save(d, "bourse", "2026-11-14T11:03:00.000Z");
+    await save(d, "mesghal", "2026-12-18T16:00:00.000Z");
+    await checkStaleSymbols(d, env, NOW);
+    expect(texts).toEqual([expect.stringContaining("bourse since 2026-11-14")]);
+    await checkStaleSymbols(d, env, later(5));
+    expect(texts).toHaveLength(2);
+    expect(texts[1]).toContain("mesghal since 2026-12-18");
+  });
+
+  it("is repeated after a week, not after hours, and reports recovery", async () => {
+    const texts = fakeTelegram();
+    const d = db();
+    await save(d, "bourse", "2026-11-14T11:03:00.000Z");
+    for (const days of [0, 1, 6]) await checkStaleSymbols(d, env, later(days));
+    expect(texts).toHaveLength(1);
+    await checkStaleSymbols(d, env, later(7));
+    expect(texts).toHaveLength(2);
+    await save(d, "bourse", later(8).toISOString());
+    await checkStaleSymbols(d, env, later(8));
+    expect(texts[2]).toContain("recovered");
   });
 
   it("reports no change over the last day", async () => {
