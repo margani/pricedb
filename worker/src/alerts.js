@@ -1,3 +1,5 @@
+import { FETCH_TIMEOUT_MS } from "./tgju";
+
 // While an alert stays active, remind at most this often
 const REMIND_AFTER_MS = 6 * 60 * 60 * 1000;
 
@@ -12,6 +14,7 @@ export async function sendTelegram(env, text, fetchImpl = fetch) {
 
   const response = await fetchImpl(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
   });

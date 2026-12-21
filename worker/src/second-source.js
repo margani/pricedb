@@ -1,3 +1,5 @@
+import { FETCH_TIMEOUT_MS } from "./tgju";
+
 // Second price source: USDT/Toman on the Bitpin exchange, a close proxy for
 // the free-market dollar, used to cross-check tgju. (Wallex was tried first
 // but answers requests from Cloudflare Workers with 403.)
@@ -9,6 +11,7 @@ export const SECOND_SOURCE_USD = "bitpin:usdt";
 
 export async function fetchSecondSourceUsd({ fetchImpl = fetch } = {}) {
   const response = await fetchImpl(BITPIN_URL, {
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; pricedb/1.0; +https://github.com/margani/pricedb)" },
   });
   if (!response.ok) {
