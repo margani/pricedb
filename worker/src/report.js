@@ -1,5 +1,6 @@
 // Daily Telegram report: closing prices, changes and a USD chart, sent after
 // the evening update
+import { FETCH_TIMEOUT_MS } from "./tgju";
 import { telegramApi } from "./alerts";
 import { renderLineChart } from "./chart";
 import { getDailyPricesAt, getHistory, getLatest } from "./db";
@@ -110,7 +111,7 @@ export async function sendDailyReport(db, env, now = new Date()) {
   form.append("caption", text);
   form.append("photo", new Blob([await svgToPng(chart)], { type: "image/png" }), "usd.png");
 
-  const response = await fetch(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
+  const response = await fetch(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) {
     console.error("Daily report failed", response.status, await response.text());
   }

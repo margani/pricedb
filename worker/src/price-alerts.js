@@ -1,3 +1,4 @@
+import { FETCH_TIMEOUT_MS } from "./tgju";
 import { telegramApi } from "./alerts";
 import { getLatest } from "./db";
 import { movingAverage, parseIndicator } from "./indicators";
@@ -16,6 +17,7 @@ export const formatValue = (symbol, stored) =>
 export async function sendTo(env, chatId, text) {
   const response = await fetch(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
   });
@@ -96,21 +98,28 @@ export async function evaluatePriceAlerts(db, env, { daily = false } = {}) {
 
   // Each alert on its own: one failed send used to skip saving the state of
   // every alert, so the ones already delivered were sent again each run, and a
-  // refused send (e.g. 429) was still marked as sent (#226)
-  const delivered = [];
+  // refused send (e.g. 429) was still marked as sent (#226). It is claimed
+  // before sending because the 30-minute and daily crons both run at 17:30 and
+  // each sent it (#264).
+  const claim = db.prepare("UPDATE price_alerts SET triggered = 1 WHERE id = ?1 AND triggered = 0 RETURNING id");
+  const release = db.prepare("UPDATE price_alerts SET triggered = 0 WHERE id = ?1");
   for (const alert of fire) {
+    if (!(await claim.bind(alert.id).first())) {
+      continue;
+    }
+
+    let sent = false;
     try {
-      if (await sendTo(env, alert.chat_id, alertMessage(alert))) {
-        delivered.push(alert);
-      }
+      sent = await sendTo(env, alert.chat_id, alertMessage(alert));
     } catch (error) {
       console.error("Price alert send failed", alert.id, error);
     }
+    if (!sent) {
+      await release.bind(alert.id).run();
+    }
   }
 
-  const update = db.prepare("UPDATE price_alerts SET triggered = ?1 WHERE id = ?2");
-  const statements = [...delivered.map((a) => update.bind(1, a.id)), ...rearm.map((a) => update.bind(0, a.id))];
-  if (statements.length) {
-    await db.batch(statements);
+  if (rearm.length) {
+    await db.batch(rearm.map((a) => release.bind(a.id)));
   }
 }

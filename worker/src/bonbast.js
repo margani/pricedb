@@ -1,3 +1,5 @@
+import { FETCH_TIMEOUT_MS } from "./tgju";
+
 // Third price source: the free-market dollar on bonbast.com, a currency
 // exchange board that publishes buy and sell quotes in toman. Opt-in only
 // (`?source=bonbast`): it is stored under its own key and never feeds the
@@ -14,7 +16,7 @@ export const BONBAST_USD = "bonbast:usd";
 const TOKEN_PATTERN = /param:\s*"([^"]+)"/;
 
 export async function fetchBonbastQuotes({ fetchImpl = fetch } = {}) {
-  const page = await fetchImpl(`${BONBAST_URL}/`, { headers: { "user-agent": USER_AGENT } });
+  const page = await fetchImpl(`${BONBAST_URL}/`, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!page.ok) {
     throw new Error(`bonbast homepage responded ${page.status}`);
   }
@@ -26,6 +28,7 @@ export async function fetchBonbastQuotes({ fetchImpl = fetch } = {}) {
 
   const response = await fetchImpl(`${BONBAST_URL}/json`, {
     method: "POST",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: {
       "user-agent": USER_AGENT,
       referer: `${BONBAST_URL}/`,

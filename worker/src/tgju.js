@@ -2,6 +2,13 @@ import { parseTehranTimestamp } from "./time";
 
 const TGJU_URL = "https://call1.tgju.org/ajax.json";
 
+// A hanging source must not stop the run before it is recorded (#264)
+export const FETCH_TIMEOUT_MS = 10_000;
+
+// How far a price may sit outside its own low/high before it is taken for a
+// glitch: tgju once served a +15% spike this way. Smaller slips widen the range.
+const RANGE_SLACK = 0.05;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Fetches tgju's current prices, retrying with a growing delay
@@ -9,7 +16,7 @@ export async function fetchCurrentPrices({ attempts = 3, delayMs = 2000, fetchIm
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetchImpl(TGJU_URL, { headers: { accept: "application/json" } });
+      const response = await fetchImpl(TGJU_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!response.ok) {
         throw new Error(`tgju responded ${response.status}`);
       }
@@ -50,6 +57,10 @@ export function toPriceRow(symbol, record, now = new Date()) {
     return { error: `invalid price p=${record.p} h=${record.h} l=${record.l}` };
   }
 
+  if (price > high * (1 + RANGE_SLACK) || price < low * (1 - RANGE_SLACK) || low > high * (1 + RANGE_SLACK)) {
+    return { error: `price outside its range p=${record.p} h=${record.h} l=${record.l}` };
+  }
+
   const time = parseTehranTimestamp(record.ts);
   if (!time) {
     return { error: `invalid ts ${record.ts}` };
@@ -64,8 +75,8 @@ export function toPriceRow(symbol, record, now = new Date()) {
       symbol,
       ts: time.toISOString(),
       price,
-      high,
-      low,
+      high: Math.max(high, price),
+      low: Math.min(low, price),
       raw: JSON.stringify({ p: record.p, h: record.h, l: record.l, ts: record.ts }),
     },
   };
