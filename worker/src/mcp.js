@@ -33,8 +33,8 @@ const TOOLS = [
       type: "object",
       properties: {
         ...pair,
-        from: { type: "string", format: "date", description: "Start date, YYYY-MM-DD" },
-        to: { type: "string", format: "date", description: "End date, YYYY-MM-DD" },
+        from: { type: "string", format: "date", description: "First Tehran day to include, YYYY-MM-DD" },
+        to: { type: "string", format: "date", description: "Last Tehran day to include, YYYY-MM-DD" },
       },
       required: ["symbol"],
     },
@@ -79,14 +79,14 @@ function params(values) {
 const result = (id, value) => ({ jsonrpc: "2.0", id, result: value });
 const error = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function callTool(db, { name, arguments: args = {} }) {
+async function callTool(db, { name, arguments: args }) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) {
     return null;
   }
 
   try {
-    const response = await tool.run(db, args);
+    const response = await tool.run(db, args ?? {});
     const text = await response.text();
     return { content: [{ type: "text", text }], isError: response.status !== 200 };
   } catch (err) {
@@ -101,7 +101,9 @@ export async function handleMessage(db, message) {
     return error(message?.id, -32600, "Invalid request");
   }
 
-  const { id, method, params: p = {} } = message;
+  const { id, method } = message;
+  // Clients may send an explicit null, which a default value doesn't cover
+  const p = message.params ?? {};
   if (id === undefined) {
     return undefined;
   }

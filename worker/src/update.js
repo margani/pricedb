@@ -2,7 +2,7 @@ import { updateAlert } from "./alerts";
 import { getHealth, getLatest, pruneRuns, recordRun, saveRows } from "./db";
 import { TRACKED_SYMBOLS, USD_KEY, USD_PRICED, rialKey } from "./symbols";
 import { fetchCurrentPrices, selectRows } from "./tgju";
-import { daysAgo } from "./time";
+import { STALE_SYMBOL_MS, daysAgo } from "./time";
 import { divergence, fetchSecondSourceUsd, secondSourceRow } from "./second-source";
 import { bonbastRow, fetchBonbastQuotes } from "./bonbast";
 
@@ -13,6 +13,25 @@ export const DAILY_CRON = "30 17 * * *";
 const FAILURES_BEFORE_ALERT = 2;
 // The source stops publishing on holidays, so only alert after a full day
 const STALE_DATA_MS = 24 * 60 * 60 * 1000;
+// One dead symbol may stay dead for weeks, so remind weekly (#267)
+const STALE_SYMBOL_REMIND_MS = 7 * 24 * 60 * 60 * 1000;
+
+// One alert per tracked symbol whose latest price is too old: stale-data only
+// fires when all of them stop, so TEDPIX stood still for five weeks unnoticed.
+// A shared alert would hide the next symbol to die behind it (#267).
+export async function checkStaleSymbols(db, env, now) {
+  const latest = await getLatest(db, TRACKED_SYMBOLS);
+  const { results } = await db.prepare("SELECT name FROM alerts WHERE active = 1 AND name LIKE 'stale:%'").all();
+  const active = new Set(results.map((alert) => alert.name));
+  for (const row of Object.values(latest)) {
+    const name = `stale:${row.symbol}`;
+    const dead = now - new Date(row.ts) > STALE_SYMBOL_MS;
+    if (dead || active.has(name)) {
+      const message = `tgju stopped updating ${row.symbol} since ${row.ts.slice(0, 10)}`;
+      await updateAlert(db, env, name, dead, message, now, STALE_SYMBOL_REMIND_MS);
+    }
+  }
+}
 // tgju's dollar and Bitpin's tether normally differ by about 1%
 const MAX_SOURCE_DIVERGENCE = 0.05;
 
@@ -99,6 +118,8 @@ async function checkAlerts(db, env, now, error) {
     const { latest_data_at: latestDataAt } = (await getHealth(db)) ?? {};
     const stale = !latestDataAt || now - new Date(latestDataAt) > STALE_DATA_MS;
     await updateAlert(db, env, "stale-data", stale, `no new prices from tgju since ${latestDataAt ?? "ever"}`, now);
+
+    await checkStaleSymbols(db, env, now);
   } catch (alertError) {
     console.error("Checking alerts failed", alertError);
   }

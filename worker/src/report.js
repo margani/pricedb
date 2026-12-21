@@ -1,10 +1,11 @@
 // Daily Telegram report: closing prices, changes and a USD chart, sent after
 // the evening update
+import { FETCH_TIMEOUT_MS } from "./tgju";
 import { telegramApi } from "./alerts";
 import { renderLineChart } from "./chart";
 import { getDailyPricesAt, getHistory, getLatest } from "./db";
 import { TGJU_KEYS } from "./symbols";
-import { daysAgo, toTehranDay } from "./time";
+import { daysAgo, endOfTehranDay, toTehranDay } from "./time";
 
 const REPORT_SYMBOLS = [
   ["usd", "دلار"],
@@ -71,7 +72,7 @@ export async function buildReport(db, now = new Date()) {
       continue;
     }
 
-    const instants = PERIODS.map(([, days]) => daysAgo(days, now).toISOString());
+    const instants = PERIODS.map(([, days]) => endOfTehranDay(new Date(row.ts), days).toISOString());
     const references = await getDailyPricesAt(db, TGJU_KEYS[symbol], instants);
     const refs = Object.fromEntries(
       PERIODS.map(([label, , maxDays], i) => {
@@ -110,7 +111,7 @@ export async function sendDailyReport(db, env, now = new Date()) {
   form.append("caption", text);
   form.append("photo", new Blob([await svgToPng(chart)], { type: "image/png" }), "usd.png");
 
-  const response = await fetch(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
+  const response = await fetch(`${telegramApi(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) {
     console.error("Daily report failed", response.status, await response.text());
   }

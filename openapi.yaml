@@ -47,13 +47,13 @@ paths:
             example: usd
         - name: from
           in: query
-          description: Start date (default 30 days ago)
+          description: First Tehran day to include, YYYY-MM-DD (default 30 days ago)
           schema:
             type: string
             format: date
         - name: to
           in: query
-          description: End date (default now)
+          description: Last Tehran day to include, YYYY-MM-DD (default now)
           schema:
             type: string
             format: date
@@ -457,17 +457,21 @@ paths:
         - name: from
           in: query
           required: false
-          example: "2023-04-14T00:00:00Z"
+          description: >-
+            First day to include. A date (YYYY-MM-DD) means that whole Tehran
+            day; a full timestamp is used as is. Default 30 days ago.
+          example: "2023-04-14"
           schema:
             type: string
-            format: date-time
         - name: to
           in: query
           required: false
-          example: "2023-04-27T00:00:00Z"
+          description: >-
+            Last day to include. A date (YYYY-MM-DD) means that whole Tehran
+            day; a full timestamp is used as is. Default now.
+          example: "2023-04-27"
           schema:
             type: string
-            format: date-time
         - name: format
           in: query
           description: Set to csv to get the history as CSV (time,price,high,low).
@@ -509,17 +513,21 @@ paths:
         - name: from
           in: query
           required: false
-          example: "2023-04-14T00:00:00Z"
+          description: >-
+            First day to include. A date (YYYY-MM-DD) means that whole Tehran
+            day; a full timestamp is used as is. Default 30 days ago.
+          example: "2023-04-14"
           schema:
             type: string
-            format: date-time
         - name: to
           in: query
           required: false
-          example: "2023-04-27T00:00:00Z"
+          description: >-
+            Last day to include. A date (YYYY-MM-DD) means that whole Tehran
+            day; a full timestamp is used as is. Default now.
+          example: "2023-04-27"
           schema:
             type: string
-            format: date-time
         - name: title
           in: query
           required: false

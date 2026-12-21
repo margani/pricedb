@@ -6,7 +6,7 @@ import { FEED_KEYS, dailyFeed, historyCsv } from "./feed";
 import { API_SYMBOLS, INDEX_BASE, INDEX_SYMBOLS, TGJU_KEYS, TRACKED_SYMBOLS, isNative, isSupportedPair, isSymbol, keyOf } from "./symbols";
 import { BONBAST_SOURCE, BONBAST_USD } from "./bonbast";
 import { SECOND_SOURCE, SECOND_SOURCE_USD } from "./second-source";
-import { daysAgo, parseDateParam, persianYearRange, toTehranDay } from "./time";
+import { STALE_SYMBOL_MS, daysAgo, endOfTehranDay, parseDateParam, persianYearRange, toTehranDay } from "./time";
 import { getUsage } from "./usage";
 import pkg from "../../package.json";
 
@@ -57,7 +57,7 @@ export function buildHistory(symbolRows, baseRows) {
 
 async function loadHistory(db, symbol, base, searchParams, now) {
   const from = parseDateParam(searchParams.get("from"), daysAgo(30, now)).toISOString();
-  const to = parseDateParam(searchParams.get("to"), now).toISOString();
+  const to = parseDateParam(searchParams.get("to"), now, { end: true }).toISOString();
 
   const symbolRows = await getHistory(db, keyOf(symbol), "daily", from, to);
   const baseRows = isNative(base) ? null : await getHistory(db, keyOf(base), "daily", from, to);
@@ -224,7 +224,7 @@ export async function change(db, { symbol, base }, searchParams, now = new Date(
     return json({ error: "Failed fetching data" }, 500);
   }
 
-  const instants = periods.map(({ days }) => daysAgo(days, now).toISOString());
+  const instants = periods.map(({ days }) => endOfTehranDay(changeAnchor(current[0].ts, now), days).toISOString());
   const [symbolThen, baseThen] = await Promise.all(keys.map((key) => getDailyPricesAt(db, key, instants)));
   const priceOf = (symbolRow, baseRow) => (isNative(base) ? symbolRow.price : symbolRow.price / baseRow.price);
   const currentPrice = priceOf(current[0], current[1]);
@@ -244,6 +244,14 @@ export async function change(db, { symbol, base }, searchParams, now = new Date(
       return { period, price: previous, time: symbolRow.ts, ...priceChange(currentPrice, previous) };
     }),
   });
+}
+
+// "1d" counts from the day of the latest price, so before the market opens it
+// still shows the last session's move. A symbol that stopped updating counts
+// from today instead, or its last move would be reported for weeks (#263).
+export function changeAnchor(latestTs, now) {
+  const latest = new Date(latestTs);
+  return now - latest > STALE_SYMBOL_MS ? now : latest;
 }
 
 // Converts between any two API symbols through their IRR prices
@@ -351,7 +359,7 @@ const irrOnly = () => json({ error: "OHLC data is only available with base irr (
 
 async function loadOhlc(db, symbol, searchParams, now) {
   const from = parseDateParam(searchParams.get("from"), daysAgo(30, now)).toISOString();
-  const to = parseDateParam(searchParams.get("to"), now).toISOString();
+  const to = parseDateParam(searchParams.get("to"), now, { end: true }).toISOString();
   return buildOhlc(await getHistory(db, keyOf(symbol), "hourly", from, to));
 }
 

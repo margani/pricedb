@@ -14,10 +14,29 @@ export function toTehranDay(date) {
   return new Date(`${tehranDateFormat.format(date)}T00:00:00.000Z`);
 }
 
-// Parses a from/to query param, falling back when it's missing or invalid
-export function parseDateParam(value, fallback) {
+const TEHRAN_OFFSET_MS = 3.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Longer than any market holiday: a price this old is no longer being updated
+export const STALE_SYMBOL_MS = 7 * DAY_MS;
+
+// The last instant of the Tehran day that lies `days` before the day of `date`
+export function endOfTehranDay(date, days = 0) {
+  return new Date(toTehranDay(date).getTime() - (days - 1) * DAY_MS - TEHRAN_OFFSET_MS - 1);
+}
+
+// Parses a from/to query param, falling back when it's missing or invalid. A
+// bare date means that whole Tehran day: its start, or its end with `end`.
+export function parseDateParam(value, fallback, { end = false } = {}) {
   if (!value) {
     return fallback;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = new Date(`${value}T00:00:00+03:30`);
+    if (!Number.isNaN(day.getTime())) {
+      return end ? new Date(day.getTime() + DAY_MS - 1) : day;
+    }
   }
 
   const date = new Date(value);
