@@ -47,13 +47,13 @@ paths:
             example: usd
         - name: from
           in: query
-          description: Start date (default 30 days ago)
+          description: First Tehran day to include, YYYY-MM-DD (default 30 days ago)
           schema:
             type: string
             format: date
         - name: to
           in: query
-          description: End date (default now)
+          description: Last Tehran day to include, YYYY-MM-DD (default now)
           schema:
             type: string
             format: date
