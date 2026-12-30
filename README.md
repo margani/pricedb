@@ -10,6 +10,8 @@ Free-market prices in Iran for the US dollar, euro, pound, gold and coins, taken
 - **API:** [api.priceto.day](https://api.priceto.day) has an introduction with examples. Full documentation is on [prices.readme.io](https://prices.readme.io/), and the spec is in [`openapi.yaml`](openapi.yaml).
 - **Also:** a [Telegram bot](#telegram-bot), an [MCP server](#mcp-server) for Claude, and the full history as a [monthly CSV dataset](#dataset).
 
+If PriceDB is useful to you, you can [sponsor its development on GitHub](https://github.com/sponsors/margani).
+
 ## Usage
 
 For example, the latest price of USD in IRR:
